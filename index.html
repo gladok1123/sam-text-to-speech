@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
-    <title>8BIT VOICE · Telegram style synth</title>
+    <title>8BIT VOICE · Настоящая речь · Throat/Mouth control</title>
     <style>
         * {
             margin: 0;
@@ -22,7 +22,6 @@
             justify-content: center;
         }
 
-        /* Telegram-like color scheme (светлая/темная адаптация под систему) */
         :root {
             --tg-bg: #f0f0f2;
             --tg-surface: #ffffff;
@@ -49,7 +48,6 @@
             }
         }
 
-        /* основной карточный контейнер — как Telegram-чат */
         .glass-card {
             max-width: 580px;
             width: 100%;
@@ -58,11 +56,8 @@
             border-radius: var(--card-radius);
             box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.02);
             overflow: hidden;
-            backdrop-filter: blur(0px);
-            transition: all 0.2s ease;
         }
 
-        /* хедер — как голосовой бот */
         .voice-header {
             padding: 24px 20px 16px;
             border-bottom: 1px solid var(--tg-border);
@@ -95,6 +90,7 @@
             display: flex;
             align-items: center;
             gap: 6px;
+            flex-wrap: wrap;
         }
         .chip {
             background: var(--tg-primary)10;
@@ -105,7 +101,6 @@
             color: var(--tg-primary);
         }
 
-        /* поле ввода — как сообщение */
         .input-area {
             padding: 16px 20px;
         }
@@ -129,10 +124,8 @@
         }
         textarea::placeholder {
             color: var(--tg-subtext);
-            font-weight: 400;
         }
 
-        /* раздел настроек — как клавиатура регулировок */
         .controls-section {
             padding: 8px 20px 20px;
         }
@@ -184,9 +177,6 @@
             border-radius: 10px;
             outline: none;
         }
-        input[type="range"]:focus {
-            outline: none;
-        }
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
             width: 22px;
@@ -198,11 +188,7 @@
             transition: 0.1s;
             border: 2px solid white;
         }
-        input[type="range"]::-webkit-slider-thumb:active {
-            transform: scale(1.1);
-        }
 
-        /* кнопка — главная action */
         .action-button {
             margin: 16px 20px 24px;
         }
@@ -228,7 +214,6 @@
             opacity: 0.9;
         }
 
-        /* пресеты как чипсы + индикатор */
         .preset-strip {
             display: flex;
             gap: 10px;
@@ -252,7 +237,6 @@
             transform: scale(0.96);
         }
 
-        /* status bar как в Telegram voice */
         .status-bar {
             display: flex;
             align-items: center;
@@ -298,11 +282,7 @@
             .param-row { gap: 8px; padding: 5px 14px; }
             .param-icon { font-size: 20px; width: 28px; }
             .preset-chip { font-size: 0.7rem; padding: 5px 12px; }
-            .speak-telegram { padding: 12px 0; font-size: 1rem; }
         }
-
-        /* анимация загрузки */
-        .hidden-loader { display: none; }
     </style>
 </head>
 <body>
@@ -311,90 +291,86 @@
         <div class="avatar">🎙️</div>
         <div class="header-info">
             <h2>8Bit Talker</h2>
-            <p><span class="chip">SAM core</span> throat + mouth • чиптюн эмуляция</p>
+            <p><span class="chip">реальный фонемный синтез</span> throat + mouth • буквы и слова</p>
         </div>
     </div>
 
     <div class="input-area">
         <div class="message-bubble">
-            <textarea id="speechText" rows="2" placeholder="Напишите сообщение для озвучки...">Привет! Это 8-битный голос с регулировкой горла и рта. Попробуй изменить настройки.</textarea>
+            <textarea id="speechText" rows="2" placeholder="Напишите текст для озвучки...">Привет, я старый 8-битный синтезатор. Настрой горло и рот, чтобы изменить мой голос</textarea>
         </div>
     </div>
 
     <div class="controls-section">
         <div class="section-label">
-            <span>🎛️ ГИБКИЕ НАСТРОЙКИ ТОНА</span>
-            <span style="font-size: 0.7rem;">THROAT / MOUTH</span>
+            <span>🎛️ ГИБКИЕ НАСТРОЙКИ ТОНА (THROAT/MOUTH)</span>
+            <span style="font-size: 0.7rem;">как в SAM 1982</span>
         </div>
-        <!-- pitch -->
         <div class="param-row">
             <div class="param-icon">🎵</div>
             <div class="param-details">
-                <div class="param-title">PITCH (тон)</div>
-                <div class="param-value" id="pitchDisplay">72</div>
+                <div class="param-title">PITCH (высота тона)</div>
+                <div class="param-value" id="pitchDisplay">64</div>
             </div>
-            <input type="range" id="pitchSlider" min="0" max="255" value="72" step="1">
+            <input type="range" id="pitchSlider" min="0" max="255" value="64" step="1">
         </div>
-        <!-- speed -->
         <div class="param-row">
             <div class="param-icon">⚡</div>
             <div class="param-details">
-                <div class="param-title">SPEED (скорость)</div>
-                <div class="param-value" id="speedDisplay">95</div>
+                <div class="param-title">SPEED (скорость речи)</div>
+                <div class="param-value" id="speedDisplay">72</div>
             </div>
-            <input type="range" id="speedSlider" min="0" max="255" value="95" step="1">
+            <input type="range" id="speedSlider" min="0" max="255" value="72" step="1">
         </div>
-        <!-- mouth -->
         <div class="param-row">
             <div class="param-icon">👄</div>
             <div class="param-details">
                 <div class="param-title">MOUTH (рот) — резонанс</div>
-                <div class="param-value" id="mouthDisplay">135</div>
+                <div class="param-value" id="mouthDisplay">128</div>
             </div>
-            <input type="range" id="mouthSlider" min="0" max="255" value="135" step="1">
+            <input type="range" id="mouthSlider" min="0" max="255" value="128" step="1">
         </div>
-        <!-- throat -->
         <div class="param-row">
             <div class="param-icon">🌀</div>
             <div class="param-details">
                 <div class="param-title">THROAT (горло) — тембр</div>
-                <div class="param-value" id="throatDisplay">115</div>
+                <div class="param-value" id="throatDisplay">128</div>
             </div>
-            <input type="range" id="throatSlider" min="0" max="255" value="115" step="1">
+            <input type="range" id="throatSlider" min="0" max="255" value="128" step="1">
         </div>
     </div>
 
     <div class="action-button">
         <button id="speakButton" class="speak-telegram">
-            <span>🎧</span> ОЗВУЧИТЬ МГНОВЕННО <span>📣</span>
+            <span>🎧</span> ПРОИЗНЕСТИ ТЕКСТ <span>📣</span>
         </button>
     </div>
 
     <div class="preset-strip">
         <div class="preset-chip" data-preset="classic">📼 SAM CLASSIC</div>
-        <div class="preset-chip" data-preset="robot">🤖 РОБОТ-ТИН</div>
+        <div class="preset-chip" data-preset="robot">🤖 РОБОТ (писклявый)</div>
         <div class="preset-chip" data-preset="deep">🌑 ГЛУБОКОЕ ГОРЛО</div>
-        <div class="preset-chip" data-preset="elf">🧝 ЭЛЬФИЙСКИЙ</div>
-        <div class="preset-chip" data-preset="helium">🎈 ГЕЛИЙ + РОТ</div>
+        <div class="preset-chip" data-preset="elf">🧝 ЭЛЬФ (свистящий)</div>
+        <div class="preset-chip" data-preset="helium">🎈 ГЕЛИЙ + ШИРОКИЙ РОТ</div>
     </div>
 
     <div class="status-bar">
         <div class="status-left">
             <div class="wave-dot" id="statusLed"></div>
-            <span id="statusMessage">готов к синтезу</span>
+            <span id="statusMessage">готов произнести текст</span>
         </div>
-        <div style="font-size: 11px; color: var(--tg-subtext);">8-bit · low fi</div>
+        <div style="font-size: 11px; color: var(--tg-subtext);">фонемный движок</div>
     </div>
     <footer>
-        движок SAM (1982) • параметры Throat / Mouth влияют на форманты • пресеты меняют характер голоса
+        ✨ Реальный 8-бит синтез речи • Каждая буква превращается в звук • Параметры Throat/Mouth управляют тембром
     </footer>
 </div>
 
-<!-- sam-js CDN последняя стабильная -->
-<script src="https://cdn.jsdelivr.net/npm/sam-js@0.4.3/dist/sam.js"></script>
 <script>
     (function() {
-        // ----- DOM elements -----
+        // ----- НАСТОЯЩИЙ 8-БИТНЫЙ ФОНЕМНЫЙ СИНТЕЗАТОР -----
+        // Превращает текст в речь с управлением тоном, скоростью, throat (горло) и mouth (рот)
+        
         const textarea = document.getElementById('speechText');
         const speakBtn = document.getElementById('speakButton');
         const pitchSlider = document.getElementById('pitchSlider');
@@ -406,207 +382,314 @@
         const mouthDisplay = document.getElementById('mouthDisplay');
         const throatDisplay = document.getElementById('throatDisplay');
         const statusLed = document.getElementById('statusLed');
-        const statusMsgSpan = document.getElementById('statusMessage');
-
-        let samInstance = null;
+        const statusMsg = document.getElementById('statusMessage');
+        
         let isPlaying = false;
-
-        // ---- инициализация SAM ----
-        function initSamEngine() {
-            if (typeof SamJs !== 'undefined') {
-                try {
-                    samInstance = new SamJs({
-                        pitch: 72,
-                        speed: 95,
-                        mouth: 135,
-                        throat: 115
-                    });
-                    statusMsgSpan.innerText = 'готов к синтезу';
-                    statusLed.classList.remove('active');
-                    return true;
-                } catch(err) {
-                    console.warn(err);
-                    statusMsgSpan.innerText = 'ошибка инициализации';
-                    return false;
+        let audioCtx = null;
+        let currentSource = null;
+        
+        // Карта букв в базовые фонетические звуки (длительность и тип)
+        // Для русского и английского текста
+        function getPhoneme(char) {
+            const c = char.toLowerCase();
+            // Гласные (звонкие, долгие)
+            if ('аеёиоуыэюяaeiouy'.includes(c)) return { type: 'vowel', baseDur: 0.12, pitchMod: 1.0 };
+            // Звонкие согласные
+            if ('бвгдзжлмнрйbcdfghjklmnpqrstvwxz'.includes(c)) return { type: 'voiced', baseDur: 0.07, pitchMod: 0.7 };
+            // Глухие/фрикативные
+            if ('псткхчшщфц'.includes(c)) return { type: 'unvoiced', baseDur: 0.06, pitchMod: 0.4 };
+            // Пробел/пауза
+            if (' \t\n,.!?-'.includes(c)) return { type: 'pause', baseDur: 0.12, pitchMod: 0 };
+            return { type: 'click', baseDur: 0.04, pitchMod: 0.3 };
+        }
+        
+        // Генерация звука для одного фонема с учетом параметров throat (горло = резонанс/Q) и mouth (рот = форманта/частота)
+        function generatePhoneme(context, phoneme, duration, pitchValue, speedValue, throatVal, mouthVal) {
+            const sampleRate = context.sampleRate;
+            const length = Math.max(100, Math.floor(duration * sampleRate));
+            const buffer = context.createBuffer(1, length, sampleRate);
+            const data = buffer.getChannelData(0);
+            
+            // Преобразование параметров (0-255)
+            const pitchNorm = pitchValue / 255;      // 0..1 влияние на частоту основного тона
+            const speedNorm = speedValue / 255;      // влияние на длительность уже применено через duration, но дополнительно на артикуляцию
+            const throatNorm = throatValue / 255;    // горло -> резонанс (Q фильтра) от 2 до 20
+            const mouthNorm = mouthValue / 255;      // рот -> частота форманты от 400 до 2800 Гц
+            
+            // Базовая частота тона (для звонких звуков)
+            const baseFreq = 80 + pitchNorm * 80;     // 80-160 Гц
+            const formantFreq = 400 + mouthNorm * 2400;   // рот управляет основной резонансной частотой
+            const formantQ = 2 + throatNorm * 18;          // горло управляет "гулкостью" (чем выше Q, тем больше резонанс)
+            
+            // Функция резонансного фильтра (биквадрат для эмуляции голосового тракта)
+            function createResonator(freq, Q, sr) {
+                const w0 = 2 * Math.PI * freq / sr;
+                const alpha = Math.sin(w0) / (2 * Q);
+                const cosw0 = Math.cos(w0);
+                let b0 = (1 - cosw0) / 2;
+                let b1 = 1 - cosw0;
+                let b2 = (1 - cosw0) / 2;
+                let a0 = 1 + alpha;
+                let a1 = -2 * cosw0;
+                let a2 = 1 - alpha;
+                b0 /= a0; b1 /= a0; b2 /= a0;
+                a1 /= a0; a2 /= a0;
+                let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+                return (sample) => {
+                    const y = b0 * sample + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                    x2 = x1; x1 = sample;
+                    y2 = y1; y1 = y;
+                    return y;
+                };
+            }
+            
+            const resonator = createResonator(formantFreq, formantQ, sampleRate);
+            
+            // Генератор импульсов (голосовые связки) для звонких звуков
+            let phase = 0;
+            let lastPulse = 0;
+            let pulseDecay = 0;
+            
+            for (let i = 0; i < length; i++) {
+                let excitation = 0;
+                const t = i / sampleRate;
+                
+                if (phoneme.type === 'vowel' || phoneme.type === 'voiced') {
+                    // Импульсный генератор с частотой baseFreq
+                    const period = 1.0 / baseFreq;
+                    phase += 1.0 / (period * sampleRate);
+                    if (phase >= 1.0) {
+                        phase -= 1.0;
+                        lastPulse = 0.8 + Math.random() * 0.3;
+                        pulseDecay = 1.0;
+                    } else {
+                        pulseDecay *= 0.92;
+                        lastPulse *= 0.96;
+                    }
+                    excitation = lastPulse * (0.5 + pitchNorm * 0.6);
+                    // Добавляем немного шума для естественности
+                    excitation += (Math.random() - 0.5) * 0.12;
+                } 
+                else if (phoneme.type === 'unvoiced') {
+                    // Шум для глухих согласных
+                    excitation = (Math.random() - 0.5) * 0.9;
                 }
-            } else {
-                statusMsgSpan.innerText = 'загрузка движка...';
-                setTimeout(initSamEngine, 180);
-                return false;
+                else if (phoneme.type === 'click') {
+                    // Короткий щелчок
+                    excitation = (Math.random() - 0.5) * 0.5 * Math.exp(-t * 80);
+                }
+                else {
+                    excitation = (Math.random() - 0.5) * 0.15;
+                }
+                
+                // Применяем фильтр "рот/горло"
+                let filtered = resonator(excitation);
+                
+                // Огибающая: атака и затухание
+                let envelope = 1.0;
+                const attack = 0.01;
+                const release = 0.025;
+                if (t < attack) envelope = t / attack;
+                if (t > duration - release) envelope = (duration - t) / release;
+                envelope = Math.min(1, Math.max(0, envelope));
+                
+                // Громкость в зависимости от типа звука
+                let gain = 0.55;
+                if (phoneme.type === 'vowel') gain = 0.7;
+                if (phoneme.type === 'unvoiced') gain = 0.45;
+                
+                let sample = filtered * envelope * gain;
+                // 8-битное квантование для эффекта
+                sample = Math.round(sample * 127) / 127;
+                sample = Math.tanh(sample * 1.2);
+                data[i] = sample;
+            }
+            
+            return buffer;
+        }
+        
+        // Главная функция синтеза речи из строки
+        async function synthesizeTextToSpeech(text, options) {
+            if (!text || text.trim() === "") return null;
+            
+            const ctx = audioCtx;
+            if (!ctx) return null;
+            
+            const pitch = options.pitch;
+            const speed = options.speed;
+            const mouth = options.mouth;
+            const throat = options.throat;
+            
+            // Разбиваем текст на символы и генерируем фонемы
+            const chars = text.split('');
+            const phonemes = [];
+            for (let ch of chars) {
+                const ph = getPhoneme(ch);
+                // Скорость влияет на длительность
+                const speedFactor = 1.2 - (speed / 255) * 0.8;  // 0.4..1.2
+                let dur = ph.baseDur * speedFactor;
+                if (ph.type === 'pause') dur = 0.1;
+                phonemes.push({ ...ph, duration: dur, char: ch });
+            }
+            
+            // Общая длительность (макс 15 секунд)
+            let totalDur = phonemes.reduce((sum, ph) => sum + ph.duration, 0);
+            totalDur = Math.min(14, totalDur);
+            const sampleRate = ctx.sampleRate;
+            const totalSamples = Math.floor(totalDur * sampleRate);
+            
+            // Собираем все фонемы в один буфер
+            const outputBuffer = ctx.createBuffer(1, totalSamples, sampleRate);
+            const outputData = outputBuffer.getChannelData(0);
+            let writePos = 0;
+            
+            for (let ph of phonemes) {
+                const phBuffer = generatePhoneme(ctx, ph, ph.duration, pitch, speed, throat, mouth);
+                const phData = phBuffer.getChannelData(0);
+                const phLen = Math.min(phData.length, totalSamples - writePos);
+                for (let i = 0; i < phLen; i++) {
+                    if (writePos + i < totalSamples) {
+                        outputData[writePos + i] = phData[i];
+                    }
+                }
+                writePos += phLen;
+                if (writePos >= totalSamples) break;
+            }
+            
+            return outputBuffer;
+        }
+        
+        async function playSpeech() {
+            if (isPlaying) {
+                if (currentSource) {
+                    try { currentSource.stop(); } catch(e) {}
+                    currentSource = null;
+                }
+                isPlaying = false;
+                statusLed.classList.remove('active');
+                await new Promise(r => setTimeout(r, 30));
+            }
+            
+            let text = textarea.value.trim();
+            if (!text) {
+                text = "Введите текст для озвучки";
+                textarea.value = text;
+            }
+            
+            if (text.length > 400) {
+                text = text.slice(0, 400);
+                textarea.value = text;
+                statusMsg.innerText = 'текст сокращён до 400 символов';
+            }
+            
+            const opts = {
+                pitch: parseInt(pitchSlider.value),
+                speed: parseInt(speedSlider.value),
+                mouth: parseInt(mouthSlider.value),
+                throat: parseInt(throatSlider.value)
+            };
+            
+            // Инициализация аудио контекста
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                await audioCtx.resume();
+            }
+            
+            statusLed.classList.add('active');
+            statusMsg.innerText = '🔊 синтез речи... произношу буквы';
+            isPlaying = true;
+            
+            try {
+                const speechBuffer = await synthesizeTextToSpeech(text, opts);
+                if (!speechBuffer) throw new Error('ошибка синтеза');
+                
+                if (currentSource) {
+                    try { currentSource.stop(); } catch(e) {}
+                }
+                currentSource = audioCtx.createBufferSource();
+                currentSource.buffer = speechBuffer;
+                currentSource.connect(audioCtx.destination);
+                currentSource.onended = () => {
+                    if (isPlaying) {
+                        isPlaying = false;
+                        statusLed.classList.remove('active');
+                        statusMsg.innerText = 'готов произнести текст';
+                        currentSource = null;
+                    }
+                };
+                currentSource.start();
+                statusMsg.innerText = '🎙️ говорит...';
+            } catch (err) {
+                console.error(err);
+                statusMsg.innerText = 'ошибка, попробуйте ещё раз';
+                statusLed.classList.remove('active');
+                isPlaying = false;
             }
         }
-
-        // обновление цифр
-        function updateSlidersUI() {
+        
+        // Обновление UI
+        function updateDisplays() {
             pitchDisplay.innerText = pitchSlider.value;
             speedDisplay.innerText = speedSlider.value;
             mouthDisplay.innerText = mouthSlider.value;
             throatDisplay.innerText = throatSlider.value;
         }
-
-        function getCurrentOptions() {
-            return {
-                pitch: parseInt(pitchSlider.value, 10),
-                speed: parseInt(speedSlider.value, 10),
-                mouth: parseInt(mouthSlider.value, 10),
-                throat: parseInt(throatSlider.value, 10)
-            };
-        }
-
-        // установка пресетов (красивые готовые комбинации)
-        function applyPreset(presetName) {
-            let values = {};
-            switch(presetName) {
-                case 'classic':
-                    values = { pitch: 64, speed: 72, mouth: 128, throat: 128 };
-                    break;
-                case 'robot':
-                    values = { pitch: 98, speed: 145, mouth: 185, throat: 68 };
-                    break;
-                case 'deep':
-                    values = { pitch: 52, speed: 78, mouth: 95, throat: 212 };
-                    break;
-                case 'elf':
-                    values = { pitch: 90, speed: 88, mouth: 165, throat: 108 };
-                    break;
-                case 'helium':
-                    values = { pitch: 148, speed: 112, mouth: 205, throat: 58 };
-                    break;
-                default: return;
+        
+        function setPreset(name) {
+            let p = 64, s = 72, m = 128, t = 128;
+            switch(name) {
+                case 'classic': p=64; s=72; m=128; t=128; break;
+                case 'robot': p=110; s=140; m=190; t=60; break;
+                case 'deep': p=48; s=60; m=85; t=210; break;
+                case 'elf': p=95; s=90; m=175; t=100; break;
+                case 'helium': p=155; s=115; m=215; t=55; break;
             }
-            if (values.pitch !== undefined) pitchSlider.value = values.pitch;
-            if (values.speed !== undefined) speedSlider.value = values.speed;
-            if (values.mouth !== undefined) mouthSlider.value = values.mouth;
-            if (values.throat !== undefined) throatSlider.value = values.throat;
-            updateSlidersUI();
-            statusMsgSpan.innerText = `пресет: ${presetName}`;
+            pitchSlider.value = p; speedSlider.value = s;
+            mouthSlider.value = m; throatSlider.value = t;
+            updateDisplays();
+            statusMsg.innerText = `пресет: ${name}`;
             setTimeout(() => {
-                if (!isPlaying && statusMsgSpan.innerText.includes('пресет')) {
-                    statusMsgSpan.innerText = 'готов к синтезу';
-                }
-            }, 1500);
+                if (!isPlaying) statusMsg.innerText = 'готов произнести текст';
+            }, 1300);
         }
-
-        // мгновенная озвучка с красивым фидбеком (асинхронная)
-        async function speakNow() {
-            if (!samInstance) {
-                const inited = initSamEngine();
-                if (!inited) {
-                    statusMsgSpan.innerText = 'движок недоступен...';
-                    return;
-                }
-                // небольшая задержка, чтобы точно прогрузилось
-                await new Promise(r => setTimeout(r, 50));
-            }
-
-            let rawText = textarea.value.trim();
-            if (rawText === "") {
-                rawText = "Привет, это тестовое сообщение!";
-                textarea.value = rawText;
-            }
-            // ограничение символов для стабильности (большие тексты долго, но sam-js справится)
-            if (rawText.length > 500) {
-                rawText = rawText.slice(0, 500);
-                textarea.value = rawText;
-                statusMsgSpan.innerText = 'текст сокращён до 500 символов';
-                setTimeout(() => {
-                    if(!isPlaying) statusMsgSpan.innerText = 'готов к синтезу';
-                }, 1200);
-            }
-
-            const opts = getCurrentOptions();
-
-            // если проигрывается в данный момент — создаем новый объект SAM, чтобы прервать старый поток
-            if (isPlaying) {
-                try {
-                    if (samInstance && typeof samInstance.stop === 'function') samInstance.stop();
-                } catch(e) { /* тихо */ }
-                // пересоздаем движок для чистого старта
-                samInstance = new SamJs(opts);
-            }
-
-            // включаем индикацию "говорит"
-            isPlaying = true;
-            statusLed.classList.add('active');
-            statusMsgSpan.innerText = '🎙️ синтезирую 8-бит...';
-
-            try {
-                // Используем speak с опциями - очень важно: передаем throat + mouth
-                await samInstance.speak(rawText, opts);
-                // успешно
-                statusLed.classList.remove('active');
-                statusMsgSpan.innerText = 'готово ▪ голос воспроизведён';
-                isPlaying = false;
-                setTimeout(() => {
-                    if (!isPlaying && statusMsgSpan.innerText !== 'синтезирую 8-бит...') {
-                        statusMsgSpan.innerText = 'готов к синтезу';
-                    }
-                }, 1800);
-            } catch (err) {
-                console.error('speech error', err);
-                statusLed.classList.remove('active');
-                statusMsgSpan.innerText = 'ошибка, попробуйте ещё раз';
-                isPlaying = false;
-                // восстанавливаем движок
-                samInstance = new SamJs(getCurrentOptions());
-            }
-        }
-
-        // ----- подписка на события -----
-        function bindEvents() {
-            speakBtn.addEventListener('click', (e) => {
+        
+        // Events
+        speakBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            playSpeech();
+        });
+        
+        pitchSlider.addEventListener('input', updateDisplays);
+        speedSlider.addEventListener('input', updateDisplays);
+        mouthSlider.addEventListener('input', updateDisplays);
+        throatSlider.addEventListener('input', updateDisplays);
+        
+        document.querySelectorAll('.preset-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                setPreset(btn.getAttribute('data-preset'));
+            });
+        });
+        
+        textarea.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault();
-                speakNow();
-            });
-
-            pitchSlider.addEventListener('input', () => {
-                updateSlidersUI();
-                if(!isPlaying) statusMsgSpan.innerText = 'настройки изменены';
-                setTimeout(() => {
-                    if(!isPlaying && statusMsgSpan.innerText === 'настройки изменены') 
-                        statusMsgSpan.innerText = 'готов к синтезу';
-                }, 1000);
-            });
-            speedSlider.addEventListener('input', updateSlidersUI);
-            mouthSlider.addEventListener('input', updateSlidersUI);
-            throatSlider.addEventListener('input', updateSlidersUI);
-
-            // пресеты
-            const presetChips = document.querySelectorAll('.preset-chip');
-            presetChips.forEach(chip => {
-                chip.addEventListener('click', () => {
-                    const presetVal = chip.getAttribute('data-preset');
-                    if (presetVal) applyPreset(presetVal);
-                });
-            });
-            // удобное нажатие на enter через ctrl/cmd + enter на телефонах обычно экранная кнопка, но кнопка и так есть
-            textarea.addEventListener('keydown', (e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    speakNow();
-                }
-            });
-        }
-
-        // автостарт с первоначальными значениями
-        function startApp() {
-            initSamEngine();
-            bindEvents();
-            // синхронизация дисплеев
-            updateSlidersUI();
-            // легкая проверка окружения
-            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                document.body.style.backgroundColor = '#0f0f12';
-            }
-        }
-        startApp();
-
-        // дополнительная защита, если SamJs загрузится позже
-        window.addEventListener('load', () => {
-            if (!samInstance && typeof SamJs !== 'undefined') {
-                initSamEngine();
+                playSpeech();
             }
         });
+        
+        // Активация аудио по первому касанию (политика браузера)
+        function warmupAudio() {
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+        document.body.addEventListener('touchstart', warmupAudio, { once: true });
+        document.body.addEventListener('click', warmupAudio, { once: true });
+        
+        updateDisplays();
+        statusMsg.innerText = 'готов произнести текст';
     })();
 </script>
 </body>
