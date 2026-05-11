@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>8BIT VOICE · Telegram style synth</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: var(--tg-bg);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif;
+            padding: 20px 16px 32px;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Telegram-like color scheme (светлая/темная адаптация под систему) */
+        :root {
+            --tg-bg: #f0f0f2;
+            --tg-surface: #ffffff;
+            --tg-gray: #8e8e93;
+            --tg-border: #e9e9ef;
+            --tg-primary: #007aff;
+            --tg-secondary: #5e5ce0;
+            --tg-text: #000000;
+            --tg-subtext: #6c6c70;
+            --card-radius: 24px;
+            --accent-glow: #34c759;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --tg-bg: #0f0f12;
+                --tg-surface: #1c1c1e;
+                --tg-border: #2c2c2e;
+                --tg-primary: #0a84ff;
+                --tg-secondary: #5e5ce0;
+                --tg-text: #ffffff;
+                --tg-subtext: #98989e;
+                --accent-glow: #30d158;
+            }
+        }
+
+        /* основной карточный контейнер — как Telegram-чат */
+        .glass-card {
+            max-width: 580px;
+            width: 100%;
+            margin: 0 auto;
+            background: var(--tg-surface);
+            border-radius: var(--card-radius);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.02);
+            overflow: hidden;
+            backdrop-filter: blur(0px);
+            transition: all 0.2s ease;
+        }
+
+        /* хедер — как голосовой бот */
+        .voice-header {
+            padding: 24px 20px 16px;
+            border-bottom: 1px solid var(--tg-border);
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .avatar {
+            width: 52px;
+            height: 52px;
+            background: linear-gradient(145deg, #3a3f5e, #1e1f2c);
+            border-radius: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .header-info h2 {
+            font-size: 1.55rem;
+            font-weight: 590;
+            letter-spacing: -0.3px;
+            color: var(--tg-text);
+        }
+        .header-info p {
+            font-size: 0.8rem;
+            color: var(--tg-subtext);
+            margin-top: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .chip {
+            background: var(--tg-primary)10;
+            padding: 2px 8px;
+            border-radius: 40px;
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: var(--tg-primary);
+        }
+
+        /* поле ввода — как сообщение */
+        .input-area {
+            padding: 16px 20px;
+        }
+        .message-bubble {
+            background: var(--tg-bg);
+            border-radius: 24px;
+            padding: 6px 0;
+        }
+        textarea {
+            width: 100%;
+            background: transparent;
+            border: none;
+            padding: 14px 18px;
+            font-size: 1rem;
+            font-family: inherit;
+            color: var(--tg-text);
+            resize: vertical;
+            outline: none;
+            line-height: 1.45;
+            font-weight: 400;
+        }
+        textarea::placeholder {
+            color: var(--tg-subtext);
+            font-weight: 400;
+        }
+
+        /* раздел настроек — как клавиатура регулировок */
+        .controls-section {
+            padding: 8px 20px 20px;
+        }
+        .section-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin: 12px 0 8px 0;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--tg-subtext);
+            letter-spacing: -0.2px;
+        }
+        .param-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: var(--tg-bg);
+            border-radius: 44px;
+            padding: 6px 18px 6px 14px;
+            margin-bottom: 12px;
+        }
+        .param-icon {
+            font-size: 22px;
+            width: 36px;
+            text-align: center;
+        }
+        .param-details {
+            flex: 1;
+        }
+        .param-title {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--tg-subtext);
+            text-transform: uppercase;
+            letter-spacing: -0.2px;
+        }
+        .param-value {
+            font-size: 1.2rem;
+            font-weight: 590;
+            color: var(--tg-text);
+            line-height: 1.3;
+        }
+        input[type="range"] {
+            flex: 1;
+            height: 4px;
+            -webkit-appearance: none;
+            background: var(--tg-border);
+            border-radius: 10px;
+            outline: none;
+        }
+        input[type="range"]:focus {
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            background: var(--tg-primary);
+            border-radius: 50%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            cursor: pointer;
+            transition: 0.1s;
+            border: 2px solid white;
+        }
+        input[type="range"]::-webkit-slider-thumb:active {
+            transform: scale(1.1);
+        }
+
+        /* кнопка — главная action */
+        .action-button {
+            margin: 16px 20px 24px;
+        }
+        .speak-telegram {
+            width: 100%;
+            background: var(--tg-primary);
+            border: none;
+            border-radius: 60px;
+            padding: 14px 0;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            box-shadow: 0 2px 12px rgba(0,122,255,0.3);
+        }
+        .speak-telegram:active {
+            transform: scale(0.97);
+            opacity: 0.9;
+        }
+
+        /* пресеты как чипсы + индикатор */
+        .preset-strip {
+            display: flex;
+            gap: 10px;
+            padding: 8px 20px 20px;
+            flex-wrap: wrap;
+        }
+        .preset-chip {
+            background: var(--tg-bg);
+            border-radius: 40px;
+            padding: 6px 16px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--tg-primary);
+            transition: 0.1s;
+            cursor: pointer;
+            border: 0.5px solid var(--tg-border);
+        }
+        .preset-chip:active {
+            background: var(--tg-primary);
+            color: white;
+            transform: scale(0.96);
+        }
+
+        /* status bar как в Telegram voice */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--tg-bg);
+            margin: 8px 20px 20px;
+            padding: 10px 18px;
+            border-radius: 44px;
+        }
+        .status-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.8rem;
+            color: var(--tg-subtext);
+        }
+        .wave-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--accent-glow);
+            border-radius: 10px;
+            transition: 0.2s;
+        }
+        .wave-dot.active {
+            animation: pulseWave 0.9s infinite;
+            background: #ff9f0a;
+        }
+        @keyframes pulseWave {
+            0% { opacity: 0.4; transform: scale(0.6); box-shadow: 0 0 0 0 #ff9f0a; }
+            100% { opacity: 1; transform: scale(1.1); box-shadow: 0 0 0 4px rgba(255, 159, 10, 0);}
+        }
+
+        footer {
+            font-size: 0.7rem;
+            text-align: center;
+            color: var(--tg-subtext);
+            padding: 16px 20px 20px;
+            border-top: 0.5px solid var(--tg-border);
+        }
+
+        @media (max-width: 500px) {
+            body { padding: 12px 12px 24px; }
+            .param-row { gap: 8px; padding: 5px 14px; }
+            .param-icon { font-size: 20px; width: 28px; }
+            .preset-chip { font-size: 0.7rem; padding: 5px 12px; }
+            .speak-telegram { padding: 12px 0; font-size: 1rem; }
+        }
+
+        /* анимация загрузки */
+        .hidden-loader { display: none; }
+    </style>
+</head>
+<body>
+<div class="glass-card">
+    <div class="voice-header">
+        <div class="avatar">🎙️</div>
+        <div class="header-info">
+            <h2>8Bit Talker</h2>
+            <p><span class="chip">SAM core</span> throat + mouth • чиптюн эмуляция</p>
+        </div>
+    </div>
+
+    <div class="input-area">
+        <div class="message-bubble">
+            <textarea id="speechText" rows="2" placeholder="Напишите сообщение для озвучки...">Привет! Это 8-битный голос с регулировкой горла и рта. Попробуй изменить настройки.</textarea>
+        </div>
+    </div>
+
+    <div class="controls-section">
+        <div class="section-label">
+            <span>🎛️ ГИБКИЕ НАСТРОЙКИ ТОНА</span>
+            <span style="font-size: 0.7rem;">THROAT / MOUTH</span>
+        </div>
+        <!-- pitch -->
+        <div class="param-row">
+            <div class="param-icon">🎵</div>
+            <div class="param-details">
+                <div class="param-title">PITCH (тон)</div>
+                <div class="param-value" id="pitchDisplay">72</div>
+            </div>
+            <input type="range" id="pitchSlider" min="0" max="255" value="72" step="1">
+        </div>
+        <!-- speed -->
+        <div class="param-row">
+            <div class="param-icon">⚡</div>
+            <div class="param-details">
+                <div class="param-title">SPEED (скорость)</div>
+                <div class="param-value" id="speedDisplay">95</div>
+            </div>
+            <input type="range" id="speedSlider" min="0" max="255" value="95" step="1">
+        </div>
+        <!-- mouth -->
+        <div class="param-row">
+            <div class="param-icon">👄</div>
+            <div class="param-details">
+                <div class="param-title">MOUTH (рот) — резонанс</div>
+                <div class="param-value" id="mouthDisplay">135</div>
+            </div>
+            <input type="range" id="mouthSlider" min="0" max="255" value="135" step="1">
+        </div>
+        <!-- throat -->
+        <div class="param-row">
+            <div class="param-icon">🌀</div>
+            <div class="param-details">
+                <div class="param-title">THROAT (горло) — тембр</div>
+                <div class="param-value" id="throatDisplay">115</div>
+            </div>
+            <input type="range" id="throatSlider" min="0" max="255" value="115" step="1">
+        </div>
+    </div>
+
+    <div class="action-button">
+        <button id="speakButton" class="speak-telegram">
+            <span>🎧</span> ОЗВУЧИТЬ МГНОВЕННО <span>📣</span>
+        </button>
+    </div>
+
+    <div class="preset-strip">
+        <div class="preset-chip" data-preset="classic">📼 SAM CLASSIC</div>
+        <div class="preset-chip" data-preset="robot">🤖 РОБОТ-ТИН</div>
+        <div class="preset-chip" data-preset="deep">🌑 ГЛУБОКОЕ ГОРЛО</div>
+        <div class="preset-chip" data-preset="elf">🧝 ЭЛЬФИЙСКИЙ</div>
+        <div class="preset-chip" data-preset="helium">🎈 ГЕЛИЙ + РОТ</div>
+    </div>
+
+    <div class="status-bar">
+        <div class="status-left">
+            <div class="wave-dot" id="statusLed"></div>
+            <span id="statusMessage">готов к синтезу</span>
+        </div>
+        <div style="font-size: 11px; color: var(--tg-subtext);">8-bit · low fi</div>
+    </div>
+    <footer>
+        движок SAM (1982) • параметры Throat / Mouth влияют на форманты • пресеты меняют характер голоса
+    </footer>
+</div>
+
+<!-- sam-js CDN последняя стабильная -->
+<script src="https://cdn.jsdelivr.net/npm/sam-js@0.4.3/dist/sam.js"></script>
+<script>
+    (function() {
+        // ----- DOM elements -----
+        const textarea = document.getElementById('speechText');
+        const speakBtn = document.getElementById('speakButton');
+        const pitchSlider = document.getElementById('pitchSlider');
+        const speedSlider = document.getElementById('speedSlider');
+        const mouthSlider = document.getElementById('mouthSlider');
+        const throatSlider = document.getElementById('throatSlider');
+        const pitchDisplay = document.getElementById('pitchDisplay');
+        const speedDisplay = document.getElementById('speedDisplay');
+        const mouthDisplay = document.getElementById('mouthDisplay');
+        const throatDisplay = document.getElementById('throatDisplay');
+        const statusLed = document.getElementById('statusLed');
+        const statusMsgSpan = document.getElementById('statusMessage');
+
+        let samInstance = null;
+        let isPlaying = false;
+
+        // ---- инициализация SAM ----
+        function initSamEngine() {
+            if (typeof SamJs !== 'undefined') {
+                try {
+                    samInstance = new SamJs({
+                        pitch: 72,
+                        speed: 95,
+                        mouth: 135,
+                        throat: 115
+                    });
+                    statusMsgSpan.innerText = 'готов к синтезу';
+                    statusLed.classList.remove('active');
+                    return true;
+                } catch(err) {
+                    console.warn(err);
+                    statusMsgSpan.innerText = 'ошибка инициализации';
+                    return false;
+                }
+            } else {
+                statusMsgSpan.innerText = 'загрузка движка...';
+                setTimeout(initSamEngine, 180);
+                return false;
+            }
+        }
+
+        // обновление цифр
+        function updateSlidersUI() {
+            pitchDisplay.innerText = pitchSlider.value;
+            speedDisplay.innerText = speedSlider.value;
+            mouthDisplay.innerText = mouthSlider.value;
+            throatDisplay.innerText = throatSlider.value;
+        }
+
+        function getCurrentOptions() {
+            return {
+                pitch: parseInt(pitchSlider.value, 10),
+                speed: parseInt(speedSlider.value, 10),
+                mouth: parseInt(mouthSlider.value, 10),
+                throat: parseInt(throatSlider.value, 10)
+            };
+        }
+
+        // установка пресетов (красивые готовые комбинации)
+        function applyPreset(presetName) {
+            let values = {};
+            switch(presetName) {
+                case 'classic':
+                    values = { pitch: 64, speed: 72, mouth: 128, throat: 128 };
+                    break;
+                case 'robot':
+                    values = { pitch: 98, speed: 145, mouth: 185, throat: 68 };
+                    break;
+                case 'deep':
+                    values = { pitch: 52, speed: 78, mouth: 95, throat: 212 };
+                    break;
+                case 'elf':
+                    values = { pitch: 90, speed: 88, mouth: 165, throat: 108 };
+                    break;
+                case 'helium':
+                    values = { pitch: 148, speed: 112, mouth: 205, throat: 58 };
+                    break;
+                default: return;
+            }
+            if (values.pitch !== undefined) pitchSlider.value = values.pitch;
+            if (values.speed !== undefined) speedSlider.value = values.speed;
+            if (values.mouth !== undefined) mouthSlider.value = values.mouth;
+            if (values.throat !== undefined) throatSlider.value = values.throat;
+            updateSlidersUI();
+            statusMsgSpan.innerText = `пресет: ${presetName}`;
+            setTimeout(() => {
+                if (!isPlaying && statusMsgSpan.innerText.includes('пресет')) {
+                    statusMsgSpan.innerText = 'готов к синтезу';
+                }
+            }, 1500);
+        }
+
+        // мгновенная озвучка с красивым фидбеком (асинхронная)
+        async function speakNow() {
+            if (!samInstance) {
+                const inited = initSamEngine();
+                if (!inited) {
+                    statusMsgSpan.innerText = 'движок недоступен...';
+                    return;
+                }
+                // небольшая задержка, чтобы точно прогрузилось
+                await new Promise(r => setTimeout(r, 50));
+            }
+
+            let rawText = textarea.value.trim();
+            if (rawText === "") {
+                rawText = "Привет, это тестовое сообщение!";
+                textarea.value = rawText;
+            }
+            // ограничение символов для стабильности (большие тексты долго, но sam-js справится)
+            if (rawText.length > 500) {
+                rawText = rawText.slice(0, 500);
+                textarea.value = rawText;
+                statusMsgSpan.innerText = 'текст сокращён до 500 символов';
+                setTimeout(() => {
+                    if(!isPlaying) statusMsgSpan.innerText = 'готов к синтезу';
+                }, 1200);
+            }
+
+            const opts = getCurrentOptions();
+
+            // если проигрывается в данный момент — создаем новый объект SAM, чтобы прервать старый поток
+            if (isPlaying) {
+                try {
+                    if (samInstance && typeof samInstance.stop === 'function') samInstance.stop();
+                } catch(e) { /* тихо */ }
+                // пересоздаем движок для чистого старта
+                samInstance = new SamJs(opts);
+            }
+
+            // включаем индикацию "говорит"
+            isPlaying = true;
+            statusLed.classList.add('active');
+            statusMsgSpan.innerText = '🎙️ синтезирую 8-бит...';
+
+            try {
+                // Используем speak с опциями - очень важно: передаем throat + mouth
+                await samInstance.speak(rawText, opts);
+                // успешно
+                statusLed.classList.remove('active');
+                statusMsgSpan.innerText = 'готово ▪ голос воспроизведён';
+                isPlaying = false;
+                setTimeout(() => {
+                    if (!isPlaying && statusMsgSpan.innerText !== 'синтезирую 8-бит...') {
+                        statusMsgSpan.innerText = 'готов к синтезу';
+                    }
+                }, 1800);
+            } catch (err) {
+                console.error('speech error', err);
+                statusLed.classList.remove('active');
+                statusMsgSpan.innerText = 'ошибка, попробуйте ещё раз';
+                isPlaying = false;
+                // восстанавливаем движок
+                samInstance = new SamJs(getCurrentOptions());
+            }
+        }
+
+        // ----- подписка на события -----
+        function bindEvents() {
+            speakBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                speakNow();
+            });
+
+            pitchSlider.addEventListener('input', () => {
+                updateSlidersUI();
+                if(!isPlaying) statusMsgSpan.innerText = 'настройки изменены';
+                setTimeout(() => {
+                    if(!isPlaying && statusMsgSpan.innerText === 'настройки изменены') 
+                        statusMsgSpan.innerText = 'готов к синтезу';
+                }, 1000);
+            });
+            speedSlider.addEventListener('input', updateSlidersUI);
+            mouthSlider.addEventListener('input', updateSlidersUI);
+            throatSlider.addEventListener('input', updateSlidersUI);
+
+            // пресеты
+            const presetChips = document.querySelectorAll('.preset-chip');
+            presetChips.forEach(chip => {
+                chip.addEventListener('click', () => {
+                    const presetVal = chip.getAttribute('data-preset');
+                    if (presetVal) applyPreset(presetVal);
+                });
+            });
+            // удобное нажатие на enter через ctrl/cmd + enter на телефонах обычно экранная кнопка, но кнопка и так есть
+            textarea.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    speakNow();
+                }
+            });
+        }
+
+        // автостарт с первоначальными значениями
+        function startApp() {
+            initSamEngine();
+            bindEvents();
+            // синхронизация дисплеев
+            updateSlidersUI();
+            // легкая проверка окружения
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                document.body.style.backgroundColor = '#0f0f12';
+            }
+        }
+        startApp();
+
+        // дополнительная защита, если SamJs загрузится позже
+        window.addEventListener('load', () => {
+            if (!samInstance && typeof SamJs !== 'undefined') {
+                initSamEngine();
+            }
+        });
+    })();
+</script>
+</body>
+</html>
