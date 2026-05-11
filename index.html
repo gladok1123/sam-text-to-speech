@@ -93,7 +93,7 @@
             flex-wrap: wrap;
         }
         .chip {
-            background: var(--tg-primary)10;
+            background: rgba(0, 122, 255, 0.1);
             padding: 2px 8px;
             border-radius: 40px;
             font-size: 0.7rem;
@@ -368,8 +368,8 @@
 
 <script>
     (function() {
-        // ----- НАСТОЯЩИЙ 8-БИТНЫЙ ФОНЕМНЫЙ СИНТЕЗАТОР -----
-        // Превращает текст в речь с управлением тоном, скоростью, throat (горло) и mouth (рот)
+        // ----- ИСПРАВЛЕННЫЙ 8-БИТНЫЙ ФОНЕМНЫЙ СИНТЕЗАТОР -----
+        // Корректная генерация звука с правильным расчётом частот и фильтров
         
         const textarea = document.getElementById('speechText');
         const speakBtn = document.getElementById('speakButton');
@@ -388,186 +388,252 @@
         let audioCtx = null;
         let currentSource = null;
         
-        // Карта букв в базовые фонетические звуки (длительность и тип)
-        // Для русского и английского текста
-        function getPhoneme(char) {
+        // Карта символов в типы фонем
+        function getPhonemeInfo(char) {
             const c = char.toLowerCase();
-            // Гласные (звонкие, долгие)
-            if ('аеёиоуыэюяaeiouy'.includes(c)) return { type: 'vowel', baseDur: 0.12, pitchMod: 1.0 };
-            // Звонкие согласные
-            if ('бвгдзжлмнрйbcdfghjklmnpqrstvwxz'.includes(c)) return { type: 'voiced', baseDur: 0.07, pitchMod: 0.7 };
-            // Глухие/фрикативные
-            if ('псткхчшщфц'.includes(c)) return { type: 'unvoiced', baseDur: 0.06, pitchMod: 0.4 };
-            // Пробел/пауза
-            if (' \t\n,.!?-'.includes(c)) return { type: 'pause', baseDur: 0.12, pitchMod: 0 };
-            return { type: 'click', baseDur: 0.04, pitchMod: 0.3 };
-        }
-        
-        // Генерация звука для одного фонема с учетом параметров throat (горло = резонанс/Q) и mouth (рот = форманта/частота)
-        function generatePhoneme(context, phoneme, duration, pitchValue, speedValue, throatVal, mouthVal) {
-            const sampleRate = context.sampleRate;
-            const length = Math.max(100, Math.floor(duration * sampleRate));
-            const buffer = context.createBuffer(1, length, sampleRate);
-            const data = buffer.getChannelData(0);
             
-            // Преобразование параметров (0-255)
-            const pitchNorm = pitchValue / 255;      // 0..1 влияние на частоту основного тона
-            const speedNorm = speedValue / 255;      // влияние на длительность уже применено через duration, но дополнительно на артикуляцию
-            const throatNorm = throatValue / 255;    // горло -> резонанс (Q фильтра) от 2 до 20
-            const mouthNorm = mouthValue / 255;      // рот -> частота форманты от 400 до 2800 Гц
-            
-            // Базовая частота тона (для звонких звуков)
-            const baseFreq = 80 + pitchNorm * 80;     // 80-160 Гц
-            const formantFreq = 400 + mouthNorm * 2400;   // рот управляет основной резонансной частотой
-            const formantQ = 2 + throatNorm * 18;          // горло управляет "гулкостью" (чем выше Q, тем больше резонанс)
-            
-            // Функция резонансного фильтра (биквадрат для эмуляции голосового тракта)
-            function createResonator(freq, Q, sr) {
-                const w0 = 2 * Math.PI * freq / sr;
-                const alpha = Math.sin(w0) / (2 * Q);
-                const cosw0 = Math.cos(w0);
-                let b0 = (1 - cosw0) / 2;
-                let b1 = 1 - cosw0;
-                let b2 = (1 - cosw0) / 2;
-                let a0 = 1 + alpha;
-                let a1 = -2 * cosw0;
-                let a2 = 1 - alpha;
-                b0 /= a0; b1 /= a0; b2 /= a0;
-                a1 /= a0; a2 /= a0;
-                let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-                return (sample) => {
-                    const y = b0 * sample + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-                    x2 = x1; x1 = sample;
-                    y2 = y1; y1 = y;
-                    return y;
-                };
+            // Гласные (звонкие, длинные)
+            if ('аеёиоуыэюяaeiouy'.indexOf(c) !== -1) {
+                return { type: 'vowel', baseDur: 0.12, amplitude: 0.8 };
             }
             
-            const resonator = createResonator(formantFreq, formantQ, sampleRate);
+            // Звонкие согласные
+            if ('бвгджзлмнрйbcdfghjklmnpqrstvwxz'.indexOf(c) !== -1) {
+                return { type: 'voiced', baseDur: 0.08, amplitude: 0.6 };
+            }
             
-            // Генератор импульсов (голосовые связки) для звонких звуков
-            let phase = 0;
-            let lastPulse = 0;
-            let pulseDecay = 0;
+            // Глухие согласные (шумные)
+            if ('кпстфхцчшщ'.indexOf(c) !== -1) {
+                return { type: 'unvoiced', baseDur: 0.07, amplitude: 0.5 };
+            }
+            
+            // Знаки препинания и паузы
+            if (' .,!?;:-'.indexOf(c) !== -1) {
+                return { type: 'pause', baseDur: 0.15, amplitude: 0.05 };
+            }
+            
+            // Остальные символы
+            return { type: 'click', baseDur: 0.05, amplitude: 0.3 };
+        }
+        
+        // Функция создания резонансного фильтра (форманта)
+        function createFormantFilter(freq, q, sampleRate) {
+            const w0 = 2 * Math.PI * freq / sampleRate;
+            const alpha = Math.sin(w0) / (2 * q);
+            const cosw0 = Math.cos(w0);
+            
+            // Коэффициенты биквадратного полосового фильтра
+            const b0 = alpha;
+            const b1 = 0;
+            const b2 = -alpha;
+            const a0 = 1 + alpha;
+            const a1 = -2 * cosw0;
+            const a2 = 1 - alpha;
+            
+            // Нормализация
+            const normA0 = a0;
+            
+            let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+            
+            return function(sample) {
+                const output = (b0 * sample + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / normA0;
+                x2 = x1;
+                x1 = sample;
+                y2 = y1;
+                y1 = output;
+                return output;
+            };
+        }
+        
+        // Генерация одного фонема
+        function generatePhoneme(sampleRate, phoneme, duration, pitch, speed, mouth, throat) {
+            const length = Math.max(50, Math.floor(duration * sampleRate));
+            const buffer = new Float32Array(length);
+            
+            // Нормализация параметров (0-255)
+            const pitchNorm = pitch / 255;        // 0..1
+            const mouthNorm = mouth / 255;         // 0..1
+            const throatNorm = throat / 255;       // 0..1
+            
+            // Базовая частота голоса (зависит от pitch)
+            const fundamentalFreq = 60 + pitchNorm * 200;  // 60-260 Гц
+            
+            // Формантные частоты (зависят от mouth)
+            const formant1Freq = 300 + mouthNorm * 1200;   // 300-1500 Гц
+            const formant2Freq = 800 + mouthNorm * 2000;   // 800-2800 Гц
+            
+            // Q-фактор (зависит от throat)
+            const q1 = 3 + throatNorm * 17;  // 3-20
+            const q2 = 2 + throatNorm * 13;  // 2-15
+            
+            // Создаём фильтры
+            const filter1 = createFormantFilter(formant1Freq, q1, sampleRate);
+            const filter2 = createFormantFilter(formant2Freq, q2, sampleRate);
+            
+            const dt = 1.0 / sampleRate;
             
             for (let i = 0; i < length; i++) {
-                let excitation = 0;
-                const t = i / sampleRate;
+                const t = i * dt;
+                let sample = 0;
                 
-                if (phoneme.type === 'vowel' || phoneme.type === 'voiced') {
-                    // Импульсный генератор с частотой baseFreq
-                    const period = 1.0 / baseFreq;
-                    phase += 1.0 / (period * sampleRate);
-                    if (phase >= 1.0) {
-                        phase -= 1.0;
-                        lastPulse = 0.8 + Math.random() * 0.3;
-                        pulseDecay = 1.0;
-                    } else {
-                        pulseDecay *= 0.92;
-                        lastPulse *= 0.96;
-                    }
-                    excitation = lastPulse * (0.5 + pitchNorm * 0.6);
-                    // Добавляем немного шума для естественности
-                    excitation += (Math.random() - 0.5) * 0.12;
-                } 
-                else if (phoneme.type === 'unvoiced') {
-                    // Шум для глухих согласных
-                    excitation = (Math.random() - 0.5) * 0.9;
-                }
-                else if (phoneme.type === 'click') {
-                    // Короткий щелчок
-                    excitation = (Math.random() - 0.5) * 0.5 * Math.exp(-t * 80);
-                }
-                else {
-                    excitation = (Math.random() - 0.5) * 0.15;
+                switch (phoneme.type) {
+                    case 'vowel':
+                    case 'voiced':
+                        // Генерация голосового источника (комбинация пилы и импульсов)
+                        const phase = (t * fundamentalFreq) % 1.0;
+                        
+                        // Пилообразная волна как основа
+                        sample = (phase * 2 - 1) * 0.6;
+                        
+                        // Добавляем гармоники для насыщенности
+                        sample += Math.sin(2 * Math.PI * fundamentalFreq * t) * 0.4;
+                        sample += Math.sin(2 * Math.PI * fundamentalFreq * 2 * t) * 0.2;
+                        sample += Math.sin(2 * Math.PI * fundamentalFreq * 3 * t) * 0.1;
+                        
+                        // Небольшой шум для естественности
+                        sample += (Math.random() - 0.5) * 0.1;
+                        break;
+                        
+                    case 'unvoiced':
+                        // Белый шум для глухих согласных
+                        sample = (Math.random() - 0.5) * 1.5;
+                        break;
+                        
+                    case 'click':
+                        // Короткий щелчок
+                        sample = (Math.random() - 0.5) * Math.exp(-t * 50);
+                        break;
+                        
+                    case 'pause':
+                        // Тихая пауза с минимальным шумом
+                        sample = (Math.random() - 0.5) * 0.08;
+                        break;
                 }
                 
-                // Применяем фильтр "рот/горло"
-                let filtered = resonator(excitation);
+                // Пропускаем через формантные фильтры последовательно
+                sample = filter1(sample);
+                sample = filter2(sample);
                 
-                // Огибающая: атака и затухание
+                // Огибающая (attack/release)
                 let envelope = 1.0;
-                const attack = 0.01;
-                const release = 0.025;
-                if (t < attack) envelope = t / attack;
-                if (t > duration - release) envelope = (duration - t) / release;
-                envelope = Math.min(1, Math.max(0, envelope));
+                const attackTime = 0.005;
+                const releaseTime = 0.03;
                 
-                // Громкость в зависимости от типа звука
-                let gain = 0.55;
-                if (phoneme.type === 'vowel') gain = 0.7;
-                if (phoneme.type === 'unvoiced') gain = 0.45;
+                if (t < attackTime) {
+                    envelope = t / attackTime;
+                } else if (t > duration - releaseTime) {
+                    envelope = Math.max(0, (duration - t) / releaseTime);
+                }
                 
-                let sample = filtered * envelope * gain;
-                // 8-битное квантование для эффекта
+                // Применяем огибающую и амплитуду
+                sample *= envelope * phoneme.amplitude;
+                
+                // Мягкое ограничение (soft clip)
+                sample = Math.tanh(sample * 1.5);
+                
+                // 8-битное квантование для ретро-эффекта
                 sample = Math.round(sample * 127) / 127;
-                sample = Math.tanh(sample * 1.2);
-                data[i] = sample;
+                
+                // Защита от перегрузки
+                buffer[i] = Math.max(-0.99, Math.min(0.99, sample));
             }
             
             return buffer;
         }
         
-        // Главная функция синтеза речи из строки
+        // Главная функция синтеза речи
         async function synthesizeTextToSpeech(text, options) {
             if (!text || text.trim() === "") return null;
             
             const ctx = audioCtx;
             if (!ctx) return null;
             
-            const pitch = options.pitch;
-            const speed = options.speed;
-            const mouth = options.mouth;
-            const throat = options.throat;
+            const { pitch, speed, mouth, throat } = options;
+            const sampleRate = ctx.sampleRate;
             
-            // Разбиваем текст на символы и генерируем фонемы
+            // Разбиваем текст на фонемы
             const chars = text.split('');
             const phonemes = [];
+            
             for (let ch of chars) {
-                const ph = getPhoneme(ch);
+                const info = getPhonemeInfo(ch);
                 // Скорость влияет на длительность
-                const speedFactor = 1.2 - (speed / 255) * 0.8;  // 0.4..1.2
-                let dur = ph.baseDur * speedFactor;
-                if (ph.type === 'pause') dur = 0.1;
-                phonemes.push({ ...ph, duration: dur, char: ch });
+                const speedFactor = 1.3 - (speed / 255) * 0.9;  // 0.4..1.3
+                const duration = info.baseDur * speedFactor;
+                phonemes.push({ ...info, duration, char: ch });
             }
             
-            // Общая длительность (макс 15 секунд)
-            let totalDur = phonemes.reduce((sum, ph) => sum + ph.duration, 0);
-            totalDur = Math.min(14, totalDur);
-            const sampleRate = ctx.sampleRate;
-            const totalSamples = Math.floor(totalDur * sampleRate);
+            // Вычисляем общую длительность
+            const totalDuration = Math.min(15, phonemes.reduce((sum, p) => sum + p.duration, 0));
+            const totalSamples = Math.floor(totalDuration * sampleRate);
             
-            // Собираем все фонемы в один буфер
-            const outputBuffer = ctx.createBuffer(1, totalSamples, sampleRate);
-            const outputData = outputBuffer.getChannelData(0);
+            // Создаём выходной буфер
+            const outputBuffer = new Float32Array(totalSamples);
+            
             let writePos = 0;
             
-            for (let ph of phonemes) {
-                const phBuffer = generatePhoneme(ctx, ph, ph.duration, pitch, speed, throat, mouth);
-                const phData = phBuffer.getChannelData(0);
-                const phLen = Math.min(phData.length, totalSamples - writePos);
-                for (let i = 0; i < phLen; i++) {
-                    if (writePos + i < totalSamples) {
-                        outputData[writePos + i] = phData[i];
+            // Генерируем каждый фонем
+            for (const phoneme of phonemes) {
+                const phBuffer = generatePhoneme(
+                    sampleRate, 
+                    phoneme, 
+                    phoneme.duration, 
+                    pitch, 
+                    speed, 
+                    mouth, 
+                    throat
+                );
+                
+                const samplesToCopy = Math.min(phBuffer.length, totalSamples - writePos);
+                
+                // Копируем с кроссфейдом для избежания щелчков
+                const fadeLength = Math.min(50, Math.floor(samplesToCopy / 2));
+                
+                for (let i = 0; i < samplesToCopy && writePos + i < totalSamples; i++) {
+                    let fadeMultiplier = 1.0;
+                    
+                    // Плавное начало
+                    if (i < fadeLength) {
+                        fadeMultiplier = i / fadeLength;
                     }
+                    // Плавное завершение
+                    if (i > samplesToCopy - fadeLength) {
+                        fadeMultiplier = (samplesToCopy - i) / fadeLength;
+                    }
+                    
+                    outputBuffer[writePos + i] += phBuffer[i] * fadeMultiplier;
                 }
-                writePos += phLen;
+                
+                writePos += samplesToCopy;
+                
                 if (writePos >= totalSamples) break;
             }
             
-            return outputBuffer;
+            // Создаём AudioBuffer
+            const audioBuffer = ctx.createBuffer(1, totalSamples, sampleRate);
+            const channelData = audioBuffer.getChannelData(0);
+            
+            // Копируем с нормализацией
+            for (let i = 0; i < totalSamples; i++) {
+                channelData[i] = Math.max(-0.99, Math.min(0.99, outputBuffer[i]));
+            }
+            
+            return audioBuffer;
         }
         
+        // Воспроизведение речи
         async function playSpeech() {
-            if (isPlaying) {
-                if (currentSource) {
-                    try { currentSource.stop(); } catch(e) {}
-                    currentSource = null;
+            // Останавливаем текущее воспроизведение
+            if (isPlaying && currentSource) {
+                try {
+                    currentSource.stop();
+                } catch(e) {
+                    // Игнорируем ошибки остановки
                 }
+                currentSource = null;
                 isPlaying = false;
                 statusLed.classList.remove('active');
-                await new Promise(r => setTimeout(r, 30));
+                await new Promise(r => setTimeout(r, 50));
             }
             
             let text = textarea.value.trim();
@@ -576,6 +642,7 @@
                 textarea.value = text;
             }
             
+            // Ограничение длины текста
             if (text.length > 400) {
                 text = text.slice(0, 400);
                 textarea.value = text;
@@ -589,10 +656,17 @@
                 throat: parseInt(throatSlider.value)
             };
             
-            // Инициализация аудио контекста
+            // Инициализация AudioContext
             if (!audioCtx) {
-                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                try {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                } catch(e) {
+                    statusMsg.innerText = 'Web Audio API не поддерживается';
+                    alert('Ваш браузер не поддерживает Web Audio API');
+                    return;
+                }
             }
+            
             if (audioCtx.state === 'suspended') {
                 await audioCtx.resume();
             }
@@ -603,33 +677,35 @@
             
             try {
                 const speechBuffer = await synthesizeTextToSpeech(text, opts);
-                if (!speechBuffer) throw new Error('ошибка синтеза');
                 
-                if (currentSource) {
-                    try { currentSource.stop(); } catch(e) {}
+                if (!speechBuffer || speechBuffer.length === 0) {
+                    throw new Error('Пустой буфер синтеза');
                 }
+                
+                // Создаём источник звука
                 currentSource = audioCtx.createBufferSource();
                 currentSource.buffer = speechBuffer;
                 currentSource.connect(audioCtx.destination);
+                
                 currentSource.onended = () => {
-                    if (isPlaying) {
-                        isPlaying = false;
-                        statusLed.classList.remove('active');
-                        statusMsg.innerText = 'готов произнести текст';
-                        currentSource = null;
-                    }
+                    isPlaying = false;
+                    statusLed.classList.remove('active');
+                    statusMsg.innerText = 'готов произнести текст';
+                    currentSource = null;
                 };
-                currentSource.start();
+                
+                currentSource.start(0);
                 statusMsg.innerText = '🎙️ говорит...';
+                
             } catch (err) {
-                console.error(err);
-                statusMsg.innerText = 'ошибка, попробуйте ещё раз';
+                console.error('Ошибка синтеза:', err);
+                statusMsg.innerText = 'ошибка синтеза, попробуйте ещё раз';
                 statusLed.classList.remove('active');
                 isPlaying = false;
             }
         }
         
-        // Обновление UI
+        // Обновление значений на дисплее
         function updateDisplays() {
             pitchDisplay.innerText = pitchSlider.value;
             speedDisplay.innerText = speedSlider.value;
@@ -637,25 +713,43 @@
             throatDisplay.innerText = throatSlider.value;
         }
         
+        // Установка пресета
         function setPreset(name) {
             let p = 64, s = 72, m = 128, t = 128;
+            
             switch(name) {
-                case 'classic': p=64; s=72; m=128; t=128; break;
-                case 'robot': p=110; s=140; m=190; t=60; break;
-                case 'deep': p=48; s=60; m=85; t=210; break;
-                case 'elf': p=95; s=90; m=175; t=100; break;
-                case 'helium': p=155; s=115; m=215; t=55; break;
+                case 'classic':
+                    p = 64; s = 72; m = 128; t = 128;
+                    break;
+                case 'robot':
+                    p = 180; s = 160; m = 190; t = 40;
+                    break;
+                case 'deep':
+                    p = 40; s = 55; m = 60; t = 230;
+                    break;
+                case 'elf':
+                    p = 140; s = 100; m = 200; t = 80;
+                    break;
+                case 'helium':
+                    p = 200; s = 130; m = 220; t = 30;
+                    break;
             }
-            pitchSlider.value = p; speedSlider.value = s;
-            mouthSlider.value = m; throatSlider.value = t;
+            
+            pitchSlider.value = p;
+            speedSlider.value = s;
+            mouthSlider.value = m;
+            throatSlider.value = t;
             updateDisplays();
+            
             statusMsg.innerText = `пресет: ${name}`;
             setTimeout(() => {
-                if (!isPlaying) statusMsg.innerText = 'готов произнести текст';
-            }, 1300);
+                if (!isPlaying) {
+                    statusMsg.innerText = 'готов произнести текст';
+                }
+            }, 1500);
         }
         
-        // Events
+        // Обработчики событий
         speakBtn.addEventListener('click', (e) => {
             e.preventDefault();
             playSpeech();
@@ -666,12 +760,15 @@
         mouthSlider.addEventListener('input', updateDisplays);
         throatSlider.addEventListener('input', updateDisplays);
         
+        // Пресеты
         document.querySelectorAll('.preset-chip').forEach(btn => {
             btn.addEventListener('click', () => {
-                setPreset(btn.getAttribute('data-preset'));
+                const preset = btn.getAttribute('data-preset');
+                setPreset(preset);
             });
         });
         
+        // Горячие клавиши
         textarea.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault();
@@ -679,17 +776,29 @@
             }
         });
         
-        // Активация аудио по первому касанию (политика браузера)
+        // Активация аудиоконтекста по первому взаимодействию
         function warmupAudio() {
+            if (!audioCtx) {
+                try {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                } catch(e) {
+                    console.warn('AudioContext creation failed:', e);
+                }
+            }
             if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume();
+                audioCtx.resume().catch(console.warn);
             }
         }
+        
         document.body.addEventListener('touchstart', warmupAudio, { once: true });
         document.body.addEventListener('click', warmupAudio, { once: true });
         
+        // Инициализация
         updateDisplays();
         statusMsg.innerText = 'готов произнести текст';
+        
+        console.log('🎙️ 8Bit Talker готов к работе');
+        console.log('💡 Подсказка: нажмите Ctrl+Enter для быстрого произнесения');
     })();
 </script>
 </body>
